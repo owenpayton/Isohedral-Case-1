@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Triangle Isohedral Demo</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <main class="app">
+      <section class="panel">
+        <div class="controls" aria-label="Local side-pattern controls">
+          <div class="side-control" role="group" aria-label="Side AB">
+            <span class="side-name">AB</span>
+            <button type="button" class="mode-button" data-side="AB" data-mode="R" aria-pressed="true">R</button>
+            <button type="button" class="mode-button" data-side="AB" data-mode="H" aria-pressed="false">H</button>
+          </div>
+          <div class="side-control" role="group" aria-label="Side BC">
+            <span class="side-name">BC</span>
+            <button type="button" class="mode-button" data-side="BC" data-mode="R" aria-pressed="true">R</button>
+            <button type="button" class="mode-button" data-side="BC" data-mode="H" aria-pressed="false">H</button>
+          </div>
+          <div class="side-control" role="group" aria-label="Side CA">
+            <span class="side-name">CA</span>
+            <button type="button" class="mode-button" data-side="CA" data-mode="R" aria-pressed="true">R</button>
+            <button type="button" class="mode-button" data-side="CA" data-mode="H" aria-pressed="false">H</button>
+          </div>
+          <button id="reset-button" type="button" class="reset-button">Reset triangle</button>
+        </div>
+        <p id="pattern-readout" class="readout" aria-live="polite"></p>
+        <p id="tiling-status" class="status" aria-live="polite"></p>
+        <p class="caption">
+        </p>
+      </section>
+
+      <svg
+        id="stage"
+        viewBox="0 0 760 540"
+        role="img"
+        aria-labelledby="stage-title stage-desc"
+      >
+        <title id="stage-title">Interactive triangle isohedral tiling theorem demo</title>
+        <g id="tiling-layer"></g>
+        <g id="neighbors-layer"></g>
+        <g id="base-layer"></g>
+        <g id="labels-layer"></g>
+        <g id="handles-layer"></g>
+      </svg>
+    </main>
+
+    <script type="module" src="./script.js"></script>
+  </body>
+</html>
