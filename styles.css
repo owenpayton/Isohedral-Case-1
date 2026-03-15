@@ -54,12 +54,19 @@ h1 {
   gap: 0.25rem;
 }
 
+.construction-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 .side-name {
   min-width: 2rem;
   font-weight: 600;
 }
 
 .mode-button,
+.construction-toggle,
 .reset-button {
   border: 1px solid #666;
   background: #fff;
@@ -68,13 +75,15 @@ h1 {
   cursor: pointer;
 }
 
-.mode-button[aria-pressed="true"] {
+.mode-button[aria-pressed="true"],
+.construction-toggle[aria-pressed="true"] {
   background: #111;
   color: #fff;
   border-color: #111;
 }
 
 .mode-button:disabled,
+.construction-toggle:disabled,
 .reset-button:disabled {
   cursor: not-allowed;
   opacity: 0.45;
@@ -122,6 +131,84 @@ h1 {
   stroke-width: 2.5;
 }
 
+.construction-side {
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.construction-side.reflection,
+.construction-guide.reflection,
+.construction-annotation.reflection,
+.construction-marker.reflection,
+.construction-image-point.reflection {
+  stroke: #2563eb;
+}
+
+.construction-side.half-turn,
+.construction-guide.half-turn,
+.construction-annotation.half-turn,
+.construction-marker.half-turn,
+.construction-image-point.half-turn {
+  stroke: #b45309;
+}
+
+.construction-guide {
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.construction-guide.reflection {
+  stroke-dasharray: 5 4;
+}
+
+.construction-guide.half-turn {
+  stroke-dasharray: 7 5;
+}
+
+.construction-annotation {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.construction-marker {
+  fill: #fff;
+  stroke-width: 2;
+}
+
+.construction-point {
+  stroke-width: 2;
+}
+
+.construction-source-point {
+  fill: none;
+  stroke: rgba(17, 17, 17, 0.65);
+  stroke-dasharray: 4 3;
+}
+
+.construction-image-point.reflection {
+  fill: rgba(37, 99, 235, 0.16);
+}
+
+.construction-image-point.half-turn {
+  fill: rgba(180, 83, 9, 0.16);
+}
+
+.construction-image-label {
+  font-size: 13px;
+  font-weight: 600;
+  user-select: none;
+}
+
+.construction-image-label.reflection {
+  fill: #2563eb;
+}
+
+.construction-image-label.half-turn {
+  fill: #b45309;
+}
+
 .vertex-label,
 .side-label {
   font-size: 14px;
@@ -154,5 +241,9 @@ h1 {
 
   h1 {
     font-size: 1.2rem;
+  }
+
+  .construction-controls {
+    flex-wrap: wrap;
   }
 }

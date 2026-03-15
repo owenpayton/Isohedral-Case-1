@@ -17,12 +17,16 @@ const stage = document.querySelector("#stage");
 const tilingLayer = document.querySelector("#tiling-layer");
 const neighborsLayer = document.querySelector("#neighbors-layer");
 const baseLayer = document.querySelector("#base-layer");
+const constructionLayer = document.querySelector("#construction-layer");
 const labelsLayer = document.querySelector("#labels-layer");
 const handlesLayer = document.querySelector("#handles-layer");
 const modeButtons = Array.from(document.querySelectorAll(".mode-button"));
 const patternReadout = document.querySelector("#pattern-readout");
+const constructionReadout = document.querySelector("#construction-readout");
 const tilingStatus = document.querySelector("#tiling-status");
+const constructionToggle = document.querySelector("#construction-toggle");
 const resetButton = document.querySelector("#reset-button");
+const CONSTRUCTION_SIDE = "AB";
 
 const initialVertices = {
   A: { x: 220, y: 140 },
@@ -31,9 +35,9 @@ const initialVertices = {
 };
 
 const defaultSideModes = {
-  AB: "H",
-  BC: "H",
-  CA: "H",
+  AB: "R",
+  BC: "R",
+  CA: "R",
 };
 
 const state = {
@@ -41,6 +45,7 @@ const state = {
   sideModes: { ...defaultSideModes },
   drag: null,
   preview: null,
+  showConstruction: false,
 };
 
 function clonePoint(point) {
@@ -78,7 +83,7 @@ function midpoint(a, b) {
   };
 }
 
-function reflectPointAcrossLine(point, lineStart, lineEnd) {
+function projectPointOntoLine(point, lineStart, lineEnd) {
   const dx = lineEnd.x - lineStart.x;
   const dy = lineEnd.y - lineStart.y;
   const lengthSquared = dx * dx + dy * dy;
@@ -92,10 +97,14 @@ function reflectPointAcrossLine(point, lineStart, lineEnd) {
     ((point.y - lineStart.y) * dy)
   ) / lengthSquared;
 
-  const projection = {
+  return {
     x: lineStart.x + projectionFactor * dx,
     y: lineStart.y + projectionFactor * dy,
   };
+}
+
+function reflectPointAcrossLine(point, lineStart, lineEnd) {
+  const projection = projectPointOntoLine(point, lineStart, lineEnd);
 
   return {
     x: 2 * projection.x - point.x,
@@ -185,6 +194,51 @@ function sideLabelPosition(start, end, interiorPoint) {
     x: mid.x + normal.x * 24,
     y: mid.y + normal.y * 24,
   };
+}
+
+function buildHalfTurnArcPath(sourcePoint, imagePoint, centerPoint) {
+  const radius = distanceBetween(centerPoint, sourcePoint);
+
+  if (radius <= POINT_EPS) {
+    return "";
+  }
+
+  return [
+    `M ${sourcePoint.x} ${sourcePoint.y}`,
+    `A ${radius} ${radius} 0 0 1 ${imagePoint.x} ${imagePoint.y}`,
+  ].join(" ");
+}
+
+function pointAlongDirection(point, direction, distance) {
+  return {
+    x: point.x + (direction.x * distance),
+    y: point.y + (direction.y * distance),
+  };
+}
+
+function buildTickEndpoints(centerPoint, segmentDirection, tickLength = 12) {
+  const normal = normalize({
+    x: -segmentDirection.y,
+    y: segmentDirection.x,
+  });
+  const halfTickLength = tickLength / 2;
+
+  return {
+    start: pointAlongDirection(centerPoint, normal, -halfTickLength),
+    end: pointAlongDirection(centerPoint, normal, halfTickLength),
+  };
+}
+
+function buildRightAnglePath(vertexPoint, edgeDirection, perpendicularDirection, size = 12) {
+  const firstCorner = pointAlongDirection(vertexPoint, edgeDirection, size);
+  const secondCorner = pointAlongDirection(firstCorner, perpendicularDirection, size);
+  const thirdCorner = pointAlongDirection(vertexPoint, perpendicularDirection, size);
+
+  return [
+    `M ${firstCorner.x} ${firstCorner.y}`,
+    `L ${secondCorner.x} ${secondCorner.y}`,
+    `L ${thirdCorner.x} ${thirdCorner.y}`,
+  ].join(" ");
 }
 
 function getStageBounds() {
@@ -354,6 +408,33 @@ function buildNeighborTile(tile, sideKey, mode) {
     [definition.end]: startPoint,
     [definition.opposite]: transformedOpposite,
   });
+}
+
+function buildConstructionDemo(tile, sideKey, mode) {
+  const definition = SIDE_DEFINITIONS[sideKey];
+  const startPoint = tile[definition.start];
+  const endPoint = tile[definition.end];
+  const sourcePoint = tile[definition.opposite];
+  const sideMidpoint = midpoint(startPoint, endPoint);
+  const imagePoint = mode === "R"
+    ? reflectPointAcrossLine(sourcePoint, startPoint, endPoint)
+    : rotatePoint180AroundMidpoint(sourcePoint, startPoint, endPoint);
+  const markerPoint = mode === "R"
+    ? projectPointOntoLine(sourcePoint, startPoint, endPoint)
+    : sideMidpoint;
+
+  return {
+    sideKey,
+    mode,
+    sourceVertexKey: definition.opposite,
+    imageVertexLabel: `${definition.opposite}'`,
+    sideStart: clonePoint(startPoint),
+    sideEnd: clonePoint(endPoint),
+    sourcePoint: clonePoint(sourcePoint),
+    imagePoint,
+    markerPoint,
+    midpoint: sideMidpoint,
+  };
 }
 
 function crossValue(a, b, c) {
@@ -696,7 +777,7 @@ function buildHalfTurnTiling(baseTile, viewBounds) {
   return tiles;
 }
 
-function computeDisabledModes(vertices, sideModes, viewBounds) {
+function computeDisabledModes(vertices, sideModes, viewBounds, constructionSide) {
   const disabledModesBySide = {};
 
   SIDE_KEYS.forEach((sideKey) => {
@@ -711,6 +792,7 @@ function computeDisabledModes(vertices, sideModes, viewBounds) {
       const hypotheticalModes = copySideModes(sideModes);
       hypotheticalModes[sideKey] = mode;
       const preview = buildTilingPreview(vertices, hypotheticalModes, viewBounds, {
+        constructionSide,
         includeDisabledModes: false,
       });
 
@@ -723,6 +805,7 @@ function computeDisabledModes(vertices, sideModes, viewBounds) {
 
 function buildTilingPreview(vertices, sideModes, viewBounds, options = {}) {
   const includeDisabledModes = options.includeDisabledModes !== false;
+  const constructionSide = CONSTRUCTION_SIDE;
   const baseTile = createTile(vertices);
   const localNeighbors = SIDE_KEYS.map((sideKey) => ({
     sideKey,
@@ -738,20 +821,198 @@ function buildTilingPreview(vertices, sideModes, viewBounds, options = {}) {
     tiles: localTiles,
     visibleTiles,
     localNeighbors,
+    constructionDemo: buildConstructionDemo(baseTile, constructionSide, sideModes[constructionSide]),
     isValid,
     showFullTiling,
     disabledModesBySide: {},
   };
 
   if (includeDisabledModes) {
-    preview.disabledModesBySide = computeDisabledModes(vertices, sideModes, viewBounds);
+    preview.disabledModesBySide = computeDisabledModes(
+      vertices,
+      sideModes,
+      viewBounds,
+      constructionSide,
+    );
   }
 
   return preview;
 }
 
-function buildPreviewForState(vertices, sideModes, options) {
+function buildPreviewForState(vertices, sideModes, options = {}) {
   return buildTilingPreview(vertices, sideModes, getStageBounds(), options);
+}
+
+function renderConstructionOverlay(preview) {
+  if (!state.showConstruction) {
+    return;
+  }
+
+  const demo = preview.constructionDemo;
+  const modeClass = demo.mode === "R" ? "reflection" : "half-turn";
+  const edgeDirection = normalize({
+    x: demo.sideEnd.x - demo.sideStart.x,
+    y: demo.sideEnd.y - demo.sideStart.y,
+  });
+  const lineExtension = 1000;
+  const lineStart = demo.mode === "R"
+    ? {
+      x: demo.sideStart.x - (edgeDirection.x * lineExtension),
+      y: demo.sideStart.y - (edgeDirection.y * lineExtension),
+    }
+    : demo.sideStart;
+  const lineEnd = demo.mode === "R"
+    ? {
+      x: demo.sideEnd.x + (edgeDirection.x * lineExtension),
+      y: demo.sideEnd.y + (edgeDirection.y * lineExtension),
+    }
+    : demo.sideEnd;
+  const sideLine = createSvgElement("line", {
+    class: `construction-side ${modeClass}`,
+    x1: lineStart.x,
+    y1: lineStart.y,
+    x2: lineEnd.x,
+    y2: lineEnd.y,
+  });
+  const sourcePoint = createSvgElement("circle", {
+    class: "construction-point construction-source-point",
+    cx: demo.sourcePoint.x,
+    cy: demo.sourcePoint.y,
+    r: 12,
+  });
+  const imagePoint = createSvgElement("circle", {
+    class: `construction-point construction-image-point ${modeClass}`,
+    cx: demo.imagePoint.x,
+    cy: demo.imagePoint.y,
+    r: 7,
+  });
+  const markerPoint = createSvgElement("circle", {
+    class: `construction-marker ${modeClass}`,
+    cx: demo.markerPoint.x,
+    cy: demo.markerPoint.y,
+    r: 5,
+  });
+
+  constructionLayer.append(sideLine);
+
+  if (demo.mode === "R") {
+    const sourceSegmentDirection = normalize({
+      x: demo.sourcePoint.x - demo.markerPoint.x,
+      y: demo.sourcePoint.y - demo.markerPoint.y,
+    });
+    const imageSegmentDirection = normalize({
+      x: demo.imagePoint.x - demo.markerPoint.x,
+      y: demo.imagePoint.y - demo.markerPoint.y,
+    });
+    const sourceGuide = createSvgElement("line", {
+      class: "construction-guide reflection",
+      x1: demo.sourcePoint.x,
+      y1: demo.sourcePoint.y,
+      x2: demo.markerPoint.x,
+      y2: demo.markerPoint.y,
+    });
+    const imageGuide = createSvgElement("line", {
+      class: "construction-guide reflection",
+      x1: demo.markerPoint.x,
+      y1: demo.markerPoint.y,
+      x2: demo.imagePoint.x,
+      y2: demo.imagePoint.y,
+    });
+    const rightAngle = createSvgElement("path", {
+      class: "construction-annotation reflection",
+      d: buildRightAnglePath(demo.markerPoint, edgeDirection, sourceSegmentDirection),
+      fill: "none",
+    });
+    const sourceTick = buildTickEndpoints(
+      midpoint(demo.sourcePoint, demo.markerPoint),
+      sourceSegmentDirection,
+    );
+    const imageTick = buildTickEndpoints(
+      midpoint(demo.markerPoint, demo.imagePoint),
+      imageSegmentDirection,
+    );
+    const sourceTickLine = createSvgElement("line", {
+      class: "construction-annotation reflection",
+      x1: sourceTick.start.x,
+      y1: sourceTick.start.y,
+      x2: sourceTick.end.x,
+      y2: sourceTick.end.y,
+    });
+    const imageTickLine = createSvgElement("line", {
+      class: "construction-annotation reflection",
+      x1: imageTick.start.x,
+      y1: imageTick.start.y,
+      x2: imageTick.end.x,
+      y2: imageTick.end.y,
+    });
+
+    constructionLayer.append(sourceGuide, imageGuide, rightAngle, sourceTickLine, imageTickLine);
+  } else {
+    const sourceGuide = createSvgElement("line", {
+      class: "construction-guide half-turn",
+      x1: demo.sourcePoint.x,
+      y1: demo.sourcePoint.y,
+      x2: demo.markerPoint.x,
+      y2: demo.markerPoint.y,
+    });
+    const imageGuide = createSvgElement("line", {
+      class: "construction-guide half-turn",
+      x1: demo.markerPoint.x,
+      y1: demo.markerPoint.y,
+      x2: demo.imagePoint.x,
+      y2: demo.imagePoint.y,
+    });
+    const arcPath = buildHalfTurnArcPath(demo.sourcePoint, demo.imagePoint, demo.markerPoint);
+    const halfSegmentLength = distanceBetween(demo.sideStart, demo.markerPoint);
+    const tickOffset = Math.min(18, halfSegmentLength * 0.5);
+    const leftTick = buildTickEndpoints(
+      pointAlongDirection(demo.markerPoint, edgeDirection, -tickOffset),
+      edgeDirection,
+    );
+    const rightTick = buildTickEndpoints(
+      pointAlongDirection(demo.markerPoint, edgeDirection, tickOffset),
+      edgeDirection,
+    );
+    const leftTickLine = createSvgElement("line", {
+      class: "construction-annotation half-turn",
+      x1: leftTick.start.x,
+      y1: leftTick.start.y,
+      x2: leftTick.end.x,
+      y2: leftTick.end.y,
+    });
+    const rightTickLine = createSvgElement("line", {
+      class: "construction-annotation half-turn",
+      x1: rightTick.start.x,
+      y1: rightTick.start.y,
+      x2: rightTick.end.x,
+      y2: rightTick.end.y,
+    });
+
+    constructionLayer.append(sourceGuide, imageGuide, leftTickLine, rightTickLine);
+
+    if (arcPath) {
+      const arc = createSvgElement("path", {
+        class: "construction-guide half-turn",
+        d: arcPath,
+        fill: "none",
+      });
+      constructionLayer.append(arc);
+    }
+  }
+
+  constructionLayer.append(sourcePoint, imagePoint, markerPoint);
+
+  const imageLabelPosition = vertexLabelPosition(demo.imagePoint, demo.markerPoint);
+  const imageLabel = createSvgElement("text", {
+    class: `construction-image-label ${modeClass}`,
+    x: imageLabelPosition.x,
+    y: imageLabelPosition.y,
+    "text-anchor": "middle",
+    "dominant-baseline": "middle",
+  });
+  imageLabel.textContent = demo.imageVertexLabel;
+  constructionLayer.append(imageLabel);
+
 }
 
 function renderScene() {
@@ -761,6 +1022,7 @@ function renderScene() {
   tilingLayer.textContent = "";
   neighborsLayer.textContent = "";
   baseLayer.textContent = "";
+  constructionLayer.textContent = "";
   labelsLayer.textContent = "";
   handlesLayer.textContent = "";
 
@@ -794,6 +1056,8 @@ function renderScene() {
     points: pointsToAttribute(baseTile.points),
   });
   baseLayer.append(basePolygon);
+
+  renderConstructionOverlay(preview);
 
   const vertexCenter = centroid(baseTile);
 
@@ -839,6 +1103,11 @@ function renderScene() {
   });
 
   patternReadout.textContent = `Current pattern: AB:${state.sideModes.AB}, BC:${state.sideModes.BC}, CA:${state.sideModes.CA}`;
+  tilingStatus.textContent = "";
+  constructionReadout.textContent = "";
+
+  constructionToggle.textContent = state.showConstruction ? "Hide construction" : "Show construction";
+  constructionToggle.setAttribute("aria-pressed", String(state.showConstruction));
 
   modeButtons.forEach((button) => {
     const sideKey = button.dataset.side;
@@ -918,6 +1187,11 @@ modeButtons.forEach((button) => {
 
     commitSideMode(button.dataset.side, button.dataset.mode);
   });
+});
+
+constructionToggle.addEventListener("click", () => {
+  state.showConstruction = !state.showConstruction;
+  renderScene();
 });
 
 resetButton.addEventListener("click", () => {

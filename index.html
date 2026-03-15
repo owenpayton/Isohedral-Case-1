@@ -27,7 +27,18 @@
           </div>
           <button id="reset-button" type="button" class="reset-button">Reset triangle</button>
         </div>
+        <div class="controls construction-controls" aria-label="Construction overlay controls">
+          <button
+            id="construction-toggle"
+            type="button"
+            class="construction-toggle"
+            aria-pressed="false"
+          >
+            Show construction
+          </button>
+        </div>
         <p id="pattern-readout" class="readout" aria-live="polite"></p>
+        <p id="construction-readout" class="readout" aria-live="polite"></p>
         <p id="tiling-status" class="status" aria-live="polite"></p>
         <p class="caption">
         </p>
@@ -43,6 +54,7 @@
         <g id="tiling-layer"></g>
         <g id="neighbors-layer"></g>
         <g id="base-layer"></g>
+        <g id="construction-layer"></g>
         <g id="labels-layer"></g>
         <g id="handles-layer"></g>
       </svg>
